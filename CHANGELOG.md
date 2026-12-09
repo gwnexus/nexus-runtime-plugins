@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`nexus-core` v1.5.4 -- compressed Nexus list responses keep their rows and work hierarchy (`nexus-headroom-intercept` 0.5.25).**
+  - **Response envelope unwrapped.** Nexus API responses wrap their payload as `{ schema, data }`. The `structured-list` and `reference-data` profiles looked for rows and fields only at the top level, so a compressed `dispatch_sweep`, `dispatch_inbox`, `dispatch_outbox` or `task_list` response showed "Response with 2 fields: schema, data" and no rows, and a compressed `dispatch_get` only the two keys. Both profiles now compress the payload inside the envelope; responses without an envelope are handled as before.
+  - **Epics and parents kept.** List rows with `kind: "epic"` are marked `[epic]`, and rows that belong to an epic keep it as `{epic: <parent title> (<parent id>)}`, so grouping by epic survives compression.
+  - **`dispatch_get` summary.** A compressed `dispatch_get` now shows title, type, status, priority, release line, the epic, the children rollup (done, open, blocked, ready to close), up to ten children and the latest message type. Message bodies stay out; the full response remains retrievable by hash.
+  - New tools of the work hierarchy (`task_get`, `task_link`, `task_run_record`, `task_categories`, `dispatch_move`, `dispatch_link`) fall under the existing passthrough default; no policy change.
+  - New tests: enveloped list rows, epic markers and parents on rows, `dispatch_get` summary with rollup and without bodies, epic of a child Dispatch.
+  - `nexus-core` bundle rebuilt (`headroom-intercept`).
 - **`nexus-core` v1.5.3 -- Dispatch catch-up fixes and security scan follow-ups.**
   - **Headroom cache keys checked before any file access (`nexus-headroom-intercept` 0.5.24).** `OriginalStore` named disk entries `<key>.json` without checking the key, and `get()` deletes an entry that fails to parse or verify. A key such as `../../x` could therefore read and then delete a `*.json` file outside the cache directory. No exposed entry point passed such a key (the OpenCode retrieve tool checks the format; the manual `debugRetrieve()` did not). The store now reads, writes and deletes files only for full SHA-256 hex digests; any other key stays in memory.
   - **Agent observer files private (`nexus-agent-observer` 1.0.3).** The observer directory is created with mode 0700, and `events.jsonl`, `state.json` and the lock file with 0600, as the dispatch-inbox and headroom state already were. Existing files keep their mode until the next rotation.

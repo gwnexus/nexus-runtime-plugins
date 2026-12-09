@@ -125,7 +125,7 @@ export function compressReferenceData(raw: string, parsed: unknown, hash: string
   lines.push("")
 
   if (parsed && typeof parsed === "object") {
-    const obj = parsed as Record<string, unknown>
+    const obj = unwrapEnvelope(parsed as Record<string, unknown>)
     const memory = (obj as any).memory
 
     if (memory && typeof memory === "object") {
@@ -216,6 +216,8 @@ export function compressReferenceData(raw: string, parsed: unknown, hash: string
         }
         if (doc.supersedes) lines.push(`Supersedes: ${doc.supersedes}`)
       }
+    } else if (obj.dispatch && typeof obj.dispatch === "object") {
+      lines.push(...summarizeDispatch(obj))
     } else if (obj.id || obj.entity_id) {
       if (obj.entity_type) lines.push(`Entity type: ${obj.entity_type}`)
       if (obj.id) lines.push(`id: ${obj.id}`)
@@ -253,6 +255,57 @@ export function compressReferenceData(raw: string, parsed: unknown, hash: string
   return lines.join("\n")
 }
 
+/**
+ * Nexus responses wrap their payload as `{ schema, data }`. Compress the
+ * payload, not the envelope, so list rows stay visible.
+ */
+function unwrapEnvelope(obj: Record<string, unknown>): Record<string, unknown> {
+  const data = obj.data
+  if (typeof obj.schema === "string" && data && typeof data === "object" && !Array.isArray(data))
+    return data as Record<string, unknown>
+  return obj
+}
+
+/**
+ * dispatch_get: state, epic (parent), children rollup and the latest message
+ * type. Bodies are left out; the full response stays retrievable by hash.
+ */
+function summarizeDispatch(obj: Record<string, any>): string[] {
+  const d = obj.dispatch
+  const out: string[] = []
+  out.push(`Dispatch: ${d.kind === "epic" ? "[epic] " : ""}${d.title ?? "untitled"} (${d.id ?? "?"})`)
+  out.push(`Type: ${d.type ?? "?"}  Status: ${d.status ?? "?"}  Priority: ${d.priority ?? "?"}${d.blocking ? "  BLOCKING" : ""}`)
+  if (d.release_line) out.push(`Release line: ${d.release_line}`)
+  const parent = obj.parent
+  if (parent && typeof parent === "object")
+    out.push(`Epic: ${parent.title ?? "untitled"} [${parent.status ?? "?"}] (${parent.id ?? "?"})`)
+  else if (typeof d.parent_id === "string") out.push(`Epic: ${epicSuffix(d).trim()}`)
+  const r = obj.rollup
+  if (r && typeof r === "object") {
+    out.push(
+      `Rollup: ${r.terminal ?? 0}/${r.total ?? 0} done, ${r.open ?? 0} open, ${r.blocked ?? 0} blocked` +
+        `${r.ready_to_close ? ", ready to close" : ""}`,
+    )
+  }
+  if (Array.isArray(obj.children) && obj.children.length > 0) {
+    out.push(`Children (${obj.children.length}):`)
+    for (const c of obj.children.slice(0, 10)) out.push(`- ${c.title ?? "untitled"} [${c.status ?? "?"}] (${c.id ?? "?"})`)
+    if (obj.children.length > 10) out.push(`  ... and ${obj.children.length - 10} more`)
+  }
+  if (Array.isArray(obj.messages) && obj.messages.length > 0) {
+    const last = obj.messages[obj.messages.length - 1]
+    out.push(`Messages: ${obj.messages.length}, latest ${last?.message_type ?? "?"} at ${last?.created_at ?? "?"}`)
+  }
+  return out
+}
+
+/** Keep the epic of a child row (work hierarchy), so grouping survives compression. */
+function epicSuffix(item: any): string {
+  if (typeof item?.parent_id !== "string") return ""
+  const title = typeof item.parent_title === "string" && item.parent_title ? `${item.parent_title} ` : ""
+  return ` {epic: ${title}(${item.parent_id})}`
+}
+
 export function compressStructuredList(raw: string, parsed: unknown, hash: string, tool: string): string {
   const originalTokens = estimateTokens(raw)
   const lines: string[] = []
@@ -260,7 +313,7 @@ export function compressStructuredList(raw: string, parsed: unknown, hash: strin
   lines.push("")
 
   if (parsed && typeof parsed === "object") {
-    const obj = parsed as Record<string, unknown>
+    const obj = unwrapEnvelope(parsed as Record<string, unknown>)
     const listCandidates = ["sessions", "dispatches", "tasks", "documents", "items", "results", "letters"]
     let items: any[] | null = null
     let listKey = ""
@@ -324,7 +377,7 @@ export function compressStructuredList(raw: string, parsed: unknown, hash: strin
         const status = item.status ? `[${item.status}]` : ""
         const prio = item.priority ? ` [${item.priority}]` : ""
         const id = item.id ? ` (${String(item.id)})` : ""
-        lines.push(`- ${title} ${status}${prio}${id}`)
+        lines.push(`- ${item.kind === "epic" ? "[epic] " : ""}${title} ${status}${prio}${id}${epicSuffix(item)}`)
       }
       if (sortedItems.length > topN) lines.push(`  ... and ${sortedItems.length - topN} more`)
     } else {
