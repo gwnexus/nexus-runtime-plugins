@@ -299,6 +299,37 @@ See each plugin's README for plugin-specific configuration.
 When using `nexus init` or `nexus pull`, recommended plugins are downloaded
 automatically based on your project configuration.
 
+## Environment layers
+
+Every environment variable belongs to exactly one layer, and the layer decides
+where it is set. `nexus run` injects `.env.nexus.local` into every agent
+process, so that file holds the nexus layer only.
+
+| Layer | Where | Purpose |
+|---|---|---|
+| nexus | `.env.nexus.local` (git-ignored, mode 600) | Nexus access for the CLI and agents |
+| plugin | `.nexus/plugin.env` | Plugin tuning; written by `nexus pull`, do not edit by hand |
+| operator | shell profile or `~/.config/nexus/` | Personal credentials and settings outside the repository |
+| test | `.env.e2e` (git-ignored, mode 600) | Credentials for end-to-end runs |
+
+Variables the plugins read:
+
+| Variable | Layer | Read by |
+|---|---|---|
+| `NEXUS_API_URL` | nexus | all plugins that call the Nexus API |
+| `NEXUS_PRIVATE_TOKEN` | nexus | all plugins that call the Nexus API |
+| `NEXUS_PROJECT_ID` | nexus (optional) | dispatch-inbox, session-guard; falls back to `.nexus/AGENTS.md` |
+| `NEXUS_TRUSTED_API_URLS` | operator | token pairing across config sources |
+| `HELICONE_API_KEY` | operator | cost-control; or `helicone_api_key` in `~/.config/nexus/config.toml` |
+| `HEADROOM_MODE`, `HEADROOM_REQUIRE_PREFLIGHT`, `HEADROOM_DEBUG`, `HEADROOM_RETRIEVAL_MAX_CHARS`, `HEADROOM_RETRIEVAL_MAX_LINES` | plugin | headroom-intercept |
+| `NEXUS_ROUTING_GUARD_ENABLED`, `NEXUS_ROUTING_GUARD_CATALOG_PATH`, `NEXUS_ROUTING_GUARD_AGENTS_PATH` | plugin | routing-guard |
+| `NEXUS_SESSION_GUARD_RELEASE_NUDGE` | plugin | session-guard |
+| `NEXUS_DISPATCH_INBOX`, `NEXUS_DISPATCH_STATE_DIR` | plugin | dispatch-inbox |
+| `NEXUS_AGENTIC_ROOT` | plugin | agent-observer |
+
+Never put provider or tool keys (for example `GITHUB_TOKEN`) into
+`.env.nexus.local`: every agent and every tool it starts would see them.
+
 ## Project Structure
 
 ```
