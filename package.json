@@ -23,5 +23,10 @@
     "esbuild": "^0.28.2",
     "typescript": "^5.8.0",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "effect": "4.0.0-beta.107",
+    "cross-spawn": "^7.1.1",
+    "zod": "^4.6.6"
   }
 }
