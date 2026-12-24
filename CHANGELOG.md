@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`nexus-core` v1.5.5 -- compressed `dispatch_sweep` responses keep every category (`nexus-headroom-intercept` 0.5.26).**
+  - **All categories listed.** The `structured-list` profile picked only the first non-empty list of a response. A compressed `dispatch_sweep` with, for example, new assignments and recent updates showed the first and dropped the second without a hint. Every non-empty category is now listed with its count and up to ten rows, including the recommended next actions. All counts come first, so they stay visible when the output budget cuts rows.
+  - **Repeated rows printed once.** A Dispatch that is in several categories is printed in the first one; later categories refer to it by id. Responses with a single list are unchanged.
+  - **Documentation.** The root README describes the environment layers for plugin variables.
+  - **Development dependencies.** `vite`, `effect`, `cross-spawn` and `zod` are patched, the last three through npm `overrides`. The overrides stay: the current plugin SDK release (1.19.6) still pins affected `effect` and `zod` versions. No shipped hook depends on them.
+  - New tests: several filled categories with a repeated row, category counts under a truncated output budget.
+  - `nexus-core` bundle rebuilt (`headroom-intercept`).
 - **`nexus-core` v1.5.4 -- compressed Nexus list responses keep their rows and work hierarchy (`nexus-headroom-intercept` 0.5.25).**
   - **Response envelope unwrapped.** Nexus API responses wrap their payload as `{ schema, data }`. The `structured-list` and `reference-data` profiles looked for rows and fields only at the top level, so a compressed `dispatch_sweep`, `dispatch_inbox`, `dispatch_outbox` or `task_list` response showed "Response with 2 fields: schema, data" and no rows, and a compressed `dispatch_get` only the two keys. Both profiles now compress the payload inside the envelope; responses without an envelope are handled as before.
   - **Epics and parents kept.** List rows with `kind: "epic"` are marked `[epic]`, and rows that belong to an epic keep it as `{epic: <parent title> (<parent id>)}`, so grouping by epic survives compression.

@@ -102,7 +102,7 @@ const POLICIES = {
 
 **Profiles:**
 - `reference-data` — For `kb_memory`, `kb_get`, ADRs. Preserves titles, IDs, status, excerpts.
-- `structured-list` — For `dispatch_sweep`, `dispatch_inbox`, task/doc lists. Aggregates by status.
+- `structured-list` — For `dispatch_sweep`, `dispatch_inbox`, task/doc lists. Aggregates by status; responses with several lists keep every non-empty one with its count.
 - `search-results` — For `kb_search`. Preserves titles, scores, brief snippets.
 
 ## Original Content Retrieval

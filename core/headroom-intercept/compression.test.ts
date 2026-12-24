@@ -148,6 +148,51 @@ describe("headroom-intercept core compression", () => {
     expect(compact).toContain("- Standalone [open] [low] (s-1)\n")
   })
 
+  it("structured-list keeps every non-empty category of a sweep and prints repeated rows once", () => {
+    const row = (id: string, title: string) => ({ id, title, status: "open", priority: "normal" })
+    const raw = JSON.stringify({
+      schema: "nexus.dispatch-sweep.v1",
+      data: {
+        action: "dispatch_sweep",
+        blocking: [],
+        waiting_on_me: [row("d-1", "First")],
+        requester_asks: [],
+        overdue: [row("d-1", "First"), row("d-2", "Second")],
+        new_assignments: [row("d-3", "Third")],
+        recent_updates: [row("d-4", "Fourth")],
+        recommended_next_actions: ["Acknowledge 1 new Dispatch(es)"],
+      },
+    })
+    const out = compressByProfile(raw, "structured-list", "h".repeat(64), "nexus_dispatch_sweep")
+    for (const line of [
+      "waiting_on_me (1):",
+      "overdue (2):",
+      "new_assignments (1):",
+      "recent_updates (1):",
+      "- Second [open] [normal] (d-2)",
+      "- Third [open] [normal] (d-3)",
+      "- Fourth [open] [normal] (d-4)",
+      "- Acknowledge 1 new Dispatch(es)",
+      "already listed above: d-1",
+    ])
+      expect(out).toContain(line)
+    expect(out.split("- First ").length - 1).toBe(1)
+    expect(out).not.toContain("requester_asks")
+  })
+
+  it("structured-list shows all category counts even when the budget cuts rows", () => {
+    const rows = (prefix: string) =>
+      Array.from({ length: 25 }, (_, i) => ({ id: `${prefix}-${i}`, title: "T".repeat(400), status: "open" }))
+    const raw = JSON.stringify({ overdue: rows("a"), new_assignments: rows("b"), recent_updates: rows("c") })
+    let truncated = false
+    const out = compressByProfile(raw, "structured-list", "h".repeat(64), "nexus_dispatch_sweep", () => {
+      truncated = true
+    })
+    expect(truncated).toBe(true)
+    for (const key of ["overdue", "new_assignments", "recent_updates"]) expect(out).toContain(`  ${key}: 25`)
+    expect(out).toContain("  ... and 15 more")
+  })
+
   it("reference-data summarizes dispatch_get with epic and rollup, without bodies", () => {
     const raw = JSON.stringify({
       schema: "nexus.dispatch-get.v1",

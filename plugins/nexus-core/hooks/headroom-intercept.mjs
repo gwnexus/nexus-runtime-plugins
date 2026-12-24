@@ -346,6 +346,45 @@ function epicSuffix(item) {
   const title = typeof item.parent_title === "string" && item.parent_title ? `${item.parent_title} ` : "";
   return ` {epic: ${title}(${item.parent_id})}`;
 }
+function sortRows(items) {
+  return [...items].sort((a, b) => {
+    const aBlocked = a.status === "blocked" || a.blocking ? -1 : 0;
+    const bBlocked = b.status === "blocked" || b.blocking ? -1 : 0;
+    if (aBlocked !== bBlocked) return aBlocked - bBlocked;
+    const pOrder = { urgent: 0, high: 1, normal: 2, medium: 2, low: 3 };
+    return (pOrder[a.priority] ?? 9) - (pOrder[b.priority] ?? 9);
+  });
+}
+function formatRow(item) {
+  const title = item.title ?? item.subject ?? item.name ?? "untitled";
+  const status = item.status ? `[${item.status}]` : "";
+  const prio = item.priority ? ` [${item.priority}]` : "";
+  const id = item.id ? ` (${String(item.id)})` : "";
+  return `- ${item.kind === "epic" ? "[epic] " : ""}${title} ${status}${prio}${id}${epicSuffix(item)}`;
+}
+function summarizeCategories(categories) {
+  const out = ["Categories:"];
+  for (const [key, items] of categories) out.push(`  ${key}: ${items.length}`);
+  const seen = /* @__PURE__ */ new Set();
+  for (const [key, items] of categories) {
+    out.push("", `${key} (${items.length}):`);
+    if (items.some((item) => !item || typeof item !== "object")) {
+      for (const item of items.slice(0, 10)) out.push(`- ${typeof item === "string" ? item : JSON.stringify(item)}`);
+      if (items.length > 10) out.push(`  ... and ${items.length - 10} more`);
+      continue;
+    }
+    const fresh = sortRows(items.filter((item) => !item.id || !seen.has(String(item.id))));
+    const shown = fresh.slice(0, 10);
+    for (const item of shown) {
+      if (item.id) seen.add(String(item.id));
+      out.push(formatRow(item));
+    }
+    if (fresh.length > shown.length) out.push(`  ... and ${fresh.length - shown.length} more`);
+    const repeated = items.filter((item) => !fresh.includes(item));
+    if (repeated.length > 0) out.push(`  already listed above: ${repeated.map((item) => item.id).join(", ")}`);
+  }
+  return out;
+}
 function compressStructuredList(raw, parsed, hash, tool) {
   const originalTokens = estimateTokens(raw);
   const lines = [];
@@ -363,16 +402,11 @@ function compressStructuredList(raw, parsed, hash, tool) {
         break;
       }
     }
-    if (!items) {
-      for (const [key, val] of Object.entries(obj)) {
-        if (Array.isArray(val) && val.length > 0) {
-          items = val;
-          listKey = key;
-          break;
-        }
-      }
-    }
-    if (items && items.length > 0) {
+    const categories = items ? [] : Object.entries(obj).filter((entry) => Array.isArray(entry[1]) && entry[1].length > 0);
+    if (categories.length === 1) [listKey, items] = categories[0];
+    if (categories.length > 1) {
+      lines.push(...summarizeCategories(categories));
+    } else if (items && items.length > 0) {
       lines.push(`${items.length} ${listKey} returned.`);
       lines.push("");
       const statusCounts = {};
@@ -396,22 +430,10 @@ function compressStructuredList(raw, parsed, hash, tool) {
           lines.push(`  ${prio}: ${count}`);
         lines.push("");
       }
-      const sortedItems = [...items].sort((a, b) => {
-        const aBlocked = a.status === "blocked" || a.blocking ? -1 : 0;
-        const bBlocked = b.status === "blocked" || b.blocking ? -1 : 0;
-        if (aBlocked !== bBlocked) return aBlocked - bBlocked;
-        const pOrder = { urgent: 0, high: 1, normal: 2, medium: 2, low: 3 };
-        return (pOrder[a.priority] ?? 9) - (pOrder[b.priority] ?? 9);
-      });
+      const sortedItems = sortRows(items);
       const topN = Math.min(sortedItems.length, 10);
       lines.push(`Top ${topN} entries:`);
-      for (const item of sortedItems.slice(0, topN)) {
-        const title = item.title ?? item.subject ?? item.name ?? "untitled";
-        const status = item.status ? `[${item.status}]` : "";
-        const prio = item.priority ? ` [${item.priority}]` : "";
-        const id = item.id ? ` (${String(item.id)})` : "";
-        lines.push(`- ${item.kind === "epic" ? "[epic] " : ""}${title} ${status}${prio}${id}${epicSuffix(item)}`);
-      }
+      for (const item of sortedItems.slice(0, topN)) lines.push(formatRow(item));
       if (sortedItems.length > topN) lines.push(`  ... and ${sortedItems.length - topN} more`);
     } else {
       const keys = Object.keys(obj);
@@ -1142,7 +1164,7 @@ function isEntrypoint(moduleUrl, argv1 = process.argv[1]) {
 }
 
 // adapters/claude-code/headroom-intercept/nexus-headroom-intercept.ts
-var PLUGIN_META = { name: "nexus-headroom-intercept", version: "0.5.25" };
+var PLUGIN_META = { name: "nexus-headroom-intercept", version: "0.5.26" };
 var DEFAULT_MODE = "observe";
 var DEBUG = process.env.HEADROOM_DEBUG === "true";
 var GATE_STATE_FILE = "headroom-gate-state.json";

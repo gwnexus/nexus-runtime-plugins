@@ -27,7 +27,7 @@ import {
  */
 const PLUGIN_META = {
   name: "nexus-headroom-intercept",
-  version: "0.5.25",
+  version: "0.5.26",
 } as const
 
 const REQUIRED_SDK_MAJOR = 1
