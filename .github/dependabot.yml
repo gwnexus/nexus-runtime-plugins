@@ -10,3 +10,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Node typings follow the Node major the project runs on (22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
